@@ -12,7 +12,11 @@ namespace GameFramework.Netcode
         // 평균 창(샘플 수). 50Hz 기준 약 1.2초 — 조건이 바뀌면 그만큼 안에 값이 따라온다.
         private const int WindowSize = 60;
 
+        // 최근 간격 목록을 들고 있는 시간(초). RecentMaxInterval이 묻는 창보다 넉넉하면 된다.
+        private const double RecentKeepSeconds = 2.0;
+
         private readonly Queue<double> window = new Queue<double>(WindowSize);
+        private readonly Queue<(double arrival, double interval)> recent = new Queue<(double, double)>();
         private double sum;
         private double lastArrival;
         private bool hasLast;
@@ -46,6 +50,11 @@ namespace GameFramework.Netcode
                     MaxInterval = interval;
                 }
                 window.Enqueue(interval);
+                recent.Enqueue((arrivalTime, interval));
+                while (recent.Count > 0 && recent.Peek().arrival < arrivalTime - RecentKeepSeconds)
+                {
+                    recent.Dequeue();
+                }
                 sum += interval;
                 if (window.Count > WindowSize)
                 {
@@ -57,10 +66,28 @@ namespace GameFramework.Netcode
             hasLast = true;
         }
 
+        /// <summary>
+        /// <paramref name="now"/>에서 <paramref name="windowSeconds"/> 안에 도착한 간격 중 가장 긴 것. 없으면 0.
+        /// <see cref="MaxInterval"/>은 리셋 전까지 쌓이는 값이라, "지금 흔들리나"는 이걸로 본다.
+        /// </summary>
+        public double RecentMaxInterval(double now, double windowSeconds = 1.0)
+        {
+            double max = 0;
+            foreach (var (arrival, interval) in recent)
+            {
+                if (arrival >= now - windowSeconds && interval > max)
+                {
+                    max = interval;
+                }
+            }
+            return max;
+        }
+
         /// <summary>실험 조건을 바꿀 때 부른다. 이전 조건의 최대값이 다음 조건에 섞이지 않게.</summary>
         public void Reset()
         {
             window.Clear();
+            recent.Clear();
             sum = 0;
             lastArrival = 0;
             hasLast = false;
