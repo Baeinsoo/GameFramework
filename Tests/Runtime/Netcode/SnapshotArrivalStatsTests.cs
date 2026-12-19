@@ -133,5 +133,17 @@ namespace GameFramework.Tests.Netcode
             s.Reset();
             Assert.AreEqual(0.0, s.RecentMaxInterval(1.3), 1e-9);
         }
+            //  스냅샷이 아예 끊기면 새 간격이 안 생긴다 — 마지막 도착 뒤 흐른 시간으로 "조용함"을 본다.
+        [Test]
+        public void SinceLastArrival_GrowsWhileSilent()
+        {
+            var s = new SnapshotArrivalStats();
+            Assert.AreEqual(0.0, s.SinceLastArrival(5.0), 1e-9, "아직 하나도 안 왔으면 0");
+            s.Record(1, 1.0);
+            Assert.AreEqual(0.0, s.SinceLastArrival(1.0), 1e-9);
+            Assert.AreEqual(2.5, s.SinceLastArrival(3.5), 1e-9);
+            s.Reset();
+            Assert.AreEqual(0.0, s.SinceLastArrival(9.0), 1e-9);
+        }
     }
 }

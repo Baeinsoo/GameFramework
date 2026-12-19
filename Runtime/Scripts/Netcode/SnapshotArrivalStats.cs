@@ -83,6 +83,9 @@ namespace GameFramework.Netcode
             return max;
         }
 
+        /// <summary>마지막 스냅샷이 도착한 뒤 흐른 시간(초). 아직 하나도 안 왔으면 0. 스냅샷이 끊기면 새 간격이 안 생기므로 이걸로 "조용함"을 본다.</summary>
+        public double SinceLastArrival(double now) => hasLast ? System.Math.Max(0, now - lastArrival) : 0;
+
         /// <summary>실험 조건을 바꿀 때 부른다. 이전 조건의 최대값이 다음 조건에 섞이지 않게.</summary>
         public void Reset()
         {

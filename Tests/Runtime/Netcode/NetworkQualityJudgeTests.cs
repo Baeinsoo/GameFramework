@@ -119,7 +119,24 @@ namespace GameFramework.Tests.Netcode
             Assert.AreEqual(NetworkQualityLevel.Critical, j.Level);
             Normal(j, 7.01);
             Assert.AreEqual(NetworkQualityLevel.Warning, j.Level);
-            Normal(j, 8.01);
+            Normal(j, 9.9);
+            Assert.AreEqual(NetworkQualityLevel.Warning, j.Level, "심각이 끝난 7초부터 경고 3초");
+            Normal(j, 10.01);
+            Assert.AreEqual(NetworkQualityLevel.None, j.Level);
+        }
+
+        //  spec §3.2 "3초 조용해야 한 단계 내린다" — 심각 신호 하나만 와도 경고를 거쳐 내려간다.
+        [Test]
+        public void SingleCritical_StepsDownThroughWarning()
+        {
+            var j = Started();
+            j.OnTimingWindow(4, 5, 0, 0);
+            Normal(j, 4);
+            Assert.AreEqual(NetworkQualityLevel.Critical, j.Level);
+            Normal(j, 7.01);
+            Assert.AreEqual(NetworkQualityLevel.Warning, j.Level);
+            Assert.AreEqual(NetworkQualityCause.InputLate, j.Causes);
+            Normal(j, 10.01);
             Assert.AreEqual(NetworkQualityLevel.None, j.Level);
         }
 

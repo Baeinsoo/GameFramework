@@ -62,7 +62,7 @@ namespace GameFramework.Netcode
 
     /// <summary>
     /// 연결이 판에 영향을 주고 있는지 판정한다 — 핑 숫자보다 "입력이 늦게 갔나 / 소식이 늦게 왔나"를 먼저 본다.
-    /// 단계는 원인마다 마지막으로 나쁜 신호가 온 시각으로 정한다: 그 뒤 <c>QuietSeconds</c>가 지나야 내려간다(깜박임 방지).
+    /// 단계는 원인마다 마지막으로 나쁜 신호가 온 시각으로 정한다: 그 뒤 <c>QuietSeconds</c>가 지나야 한 단계 내려간다(깜박임 방지).
     /// 순수 — EditMode 시험.
     /// </summary>
     public sealed class NetworkQualityJudge
@@ -151,7 +151,8 @@ namespace GameFramework.Netcode
                     level = NetworkQualityLevel.Critical;
                     causes |= (NetworkQualityCause)(1 << i);
                 }
-                else if (now - lastWarnAt[i] < t.QuietSeconds)
+                //  심각이 끝나도 바로 없음으로 가지 않고 경고를 한 번 더 거친다(한 단계씩 내린다).
+                else if (now - Math.Max(lastWarnAt[i], lastCriticalAt[i] + t.QuietSeconds) < t.QuietSeconds)
                 {
                     if (level == NetworkQualityLevel.None)
                     {
