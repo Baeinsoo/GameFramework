@@ -96,5 +96,54 @@ namespace GameFramework.Tests.Netcode
             Assert.AreEqual(0, s.SampleCount);
             Assert.AreEqual(0.0, s.MaxInterval, 1e-9);
         }
+            //  판정은 "최근 1초" 최대를 본다. 누적 최대를 쓰면 한 번 튄 뒤 판 끝까지 경고가 켜진다.
+        [Test]
+        public void RecentMax_SpikeLeavesWindowAfterOneSecond()
+        {
+            var s = new SnapshotArrivalStats();
+            s.Record(1, 1.00);
+            s.Record(2, 1.02);
+            s.Record(3, 1.32);   // 0.30 튐
+            Assert.AreEqual(0.30, s.RecentMaxInterval(1.32), 1e-9);
+
+            long tick = 4;
+            for (double t = 1.34; t <= 2.5 + 1e-9; t += 0.02)
+            {
+                s.Record(tick++, t);
+            }
+            Assert.AreEqual(0.02, s.RecentMaxInterval(2.5), 1e-6);
+            Assert.AreEqual(0.30, s.MaxInterval, 1e-9, "누적 최대는 그대로");
+        }
+
+        [Test]
+        public void RecentMax_NoSamples_IsZero()
+        {
+            var s = new SnapshotArrivalStats();
+            Assert.AreEqual(0.0, s.RecentMaxInterval(10.0), 1e-9);
+            s.Record(1, 1.0);
+            Assert.AreEqual(0.0, s.RecentMaxInterval(1.0), 1e-9);
+        }
+
+        [Test]
+        public void Reset_ClearsRecent()
+        {
+            var s = new SnapshotArrivalStats();
+            s.Record(1, 1.0);
+            s.Record(2, 1.3);
+            s.Reset();
+            Assert.AreEqual(0.0, s.RecentMaxInterval(1.3), 1e-9);
+        }
+            //  스냅샷이 아예 끊기면 새 간격이 안 생긴다 — 마지막 도착 뒤 흐른 시간으로 "조용함"을 본다.
+        [Test]
+        public void SinceLastArrival_GrowsWhileSilent()
+        {
+            var s = new SnapshotArrivalStats();
+            Assert.AreEqual(0.0, s.SinceLastArrival(5.0), 1e-9, "아직 하나도 안 왔으면 0");
+            s.Record(1, 1.0);
+            Assert.AreEqual(0.0, s.SinceLastArrival(1.0), 1e-9);
+            Assert.AreEqual(2.5, s.SinceLastArrival(3.5), 1e-9);
+            s.Reset();
+            Assert.AreEqual(0.0, s.SinceLastArrival(9.0), 1e-9);
+        }
     }
 }
