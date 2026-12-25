@@ -35,8 +35,8 @@ namespace GameFramework.Netcode
             into.AddRange(samples);
         }
 
-        /// <summary>최근 <paramref name="windowSeconds"/> 안 표본의 평균(초). 표본이 없으면 음수.</summary>
-        public double Mean(double now, double windowSeconds = 3.0)
+        /// <summary>최근 <paramref name="windowSeconds"/> 안 표본의 평균(초). 표본이 <paramref name="minSamples"/>개 미만이면 음수(아직 모른다).</summary>
+        public double Mean(double now, double windowSeconds = 3.0, int minSamples = 5)
         {
             int n = 0;
             double sum = 0;
@@ -48,7 +48,7 @@ namespace GameFramework.Netcode
                     sum += rtt;
                 }
             }
-            return n > 0 ? sum / n : -1;
+            return n > 0 && n >= minSamples ? sum / n : -1;
         }
 
         /// <summary>최근 <paramref name="windowSeconds"/> 안 표본의 표준편차(초). 표본이 2개 미만이면 0.
