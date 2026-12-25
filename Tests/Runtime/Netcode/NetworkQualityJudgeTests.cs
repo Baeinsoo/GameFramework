@@ -68,30 +68,49 @@ namespace GameFramework.Tests.Netcode
             Assert.AreEqual(NetworkQualityLevel.Warning, j.Level);
         }
 
+        //  입력은 최근 3개를 겹쳐 보낸다 — 1틱 지각이 두 번 이어지면 버린 입력의 사본이 다시 들어와 maxD 2, 버림 3으로 부푼다.
         [Test]
-        public void TwoTicksLate_IsWarning_InputLate()
+        public void TwoConsecutiveOneTickLates_WithResentCopies_IsNotWarning()
         {
             var j = Started();
-            j.OnTimingWindow(4, 2, 0, 0);
+            j.OnTimingWindow(4, 2, 3, 2);
+            Normal(j, 4);
+            Assert.AreEqual(NetworkQualityLevel.None, j.Level);
+        }
+
+        [Test]
+        public void ThreeTicksLate_IsWarning_InputLate()
+        {
+            var j = Started();
+            j.OnTimingWindow(4, 3, 0, 0);
             Normal(j, 4);
             Assert.AreEqual(NetworkQualityLevel.Warning, j.Level);
             Assert.AreEqual(NetworkQualityCause.InputLate, j.Causes);
         }
 
         [Test]
-        public void Prune3_IsCritical()
+        public void LateBeyondLocalHitch_StillCounts()
         {
             var j = Started();
-            j.OnTimingWindow(4, -2, 3, 0);
+            j.OnTimingWindow(4, 14, 14, 14, hitchTicks: 4);
             Normal(j, 4);
-            Assert.AreEqual(NetworkQualityLevel.Critical, j.Level);
+            Assert.AreEqual(NetworkQualityLevel.Critical, j.Level, "폰이 멈춘 몫(4틱)을 빼도 10틱 늦었다");
         }
 
         [Test]
-        public void MaxD5_IsCritical()
+        public void LateWithinLocalHitch_IsNotNetwork()
         {
             var j = Started();
-            j.OnTimingWindow(4, 5, 0, 0);
+            j.OnTimingWindow(4, 14, 14, 14, hitchTicks: 15);
+            Normal(j, 4);
+            Assert.AreEqual(NetworkQualityLevel.None, j.Level);
+        }
+
+        [Test]
+        public void MaxD6_IsCritical()
+        {
+            var j = Started();
+            j.OnTimingWindow(4, 6, 0, 0);
             Normal(j, 4);
             Assert.AreEqual(NetworkQualityLevel.Critical, j.Level);
         }
@@ -140,7 +159,7 @@ namespace GameFramework.Tests.Netcode
         public void QuietClock_CountsFromLastBadSignal_NotFromFrames()
         {
             var j = Started();
-            j.OnTimingWindow(4, 2, 0, 0);
+            j.OnTimingWindow(4, 3, 0, 0);
             for (double t = 4; t < 6.9; t += 0.016)
             {
                 Normal(j, t);
@@ -155,8 +174,8 @@ namespace GameFramework.Tests.Netcode
         public void CriticalDropsToWarningThenNone()
         {
             var j = Started();
-            j.OnTimingWindow(4, 5, 0, 0);
-            j.OnTimingWindow(5, 2, 0, 0);
+            j.OnTimingWindow(4, 6, 0, 0);
+            j.OnTimingWindow(5, 3, 0, 0);
             Normal(j, 5);
             Assert.AreEqual(NetworkQualityLevel.Critical, j.Level);
             Normal(j, 7.01);
@@ -172,7 +191,7 @@ namespace GameFramework.Tests.Netcode
         public void SingleCritical_StepsDownThroughWarning()
         {
             var j = Started();
-            j.OnTimingWindow(4, 5, 0, 0);
+            j.OnTimingWindow(4, 6, 0, 0);
             Normal(j, 4);
             Assert.AreEqual(NetworkQualityLevel.Critical, j.Level);
             Normal(j, 7.01);
@@ -229,7 +248,7 @@ namespace GameFramework.Tests.Netcode
         public void MultipleCauses_HighestWins()
         {
             var j = Started();
-            j.OnTimingWindow(4, 5, 0, 0);
+            j.OnTimingWindow(4, 6, 0, 0);
             j.Update(4, 0.16, Jitter, SnapMax, SnapAvg);
             Assert.AreEqual(NetworkQualityLevel.Critical, j.Level);
             Assert.AreEqual(NetworkQualityCause.HighPing | NetworkQualityCause.InputLate, j.Causes);
