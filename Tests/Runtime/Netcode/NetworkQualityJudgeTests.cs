@@ -26,6 +26,48 @@ namespace GameFramework.Tests.Netcode
             Assert.AreEqual(NetworkQualityLevel.None, j.Level);
         }
 
+        //  서버는 1틱만 늦어도 그 입력을 버리고(prune 1), 버린 번호는 다음 소비 때 빈 번호(seqGap 1)로 또 센다 — 실제로 오는 모양은 이렇다.
+        [TestCase(1, 1, 1, TestName = "한 창에 같이 온 1틱 지각은 경고가 아니다")]
+        [TestCase(1, 1, 0, TestName = "빈 번호가 아직 안 온 1틱 지각도 경고가 아니다")]
+        [TestCase(1, 2, 2, TestName = "1틱 지각 두 번도 경고가 아니다")]
+        public void OneTickLate_AsServerReportsIt_IsNotWarning(int maxD, int prune, int gap)
+        {
+            var j = Started();
+            j.OnTimingWindow(4, maxD, prune, gap);
+            Normal(j, 4);
+            Assert.AreEqual(NetworkQualityLevel.None, j.Level);
+        }
+
+        [Test]
+        public void GapFromPrunedInput_InNextWindow_IsNotWarning()
+        {
+            var j = Started();
+            j.OnTimingWindow(4, 1, 1, 0);
+            j.OnTimingWindow(4.5, -2, 0, 1);
+            Normal(j, 4.5);
+            Assert.AreEqual(NetworkQualityLevel.None, j.Level, "앞 창에서 버린 입력의 빈 번호다");
+        }
+
+        [Test]
+        public void GapBeyondPruned_IsRealLoss_Warning()
+        {
+            var j = Started();
+            j.OnTimingWindow(4, 1, 1, 2);
+            Normal(j, 4);
+            Assert.AreEqual(NetworkQualityLevel.Warning, j.Level, "버린 것보다 빈 번호가 많으면 정말 사라진 입력이 있다");
+        }
+
+        [Test]
+        public void OldPrune_DoesNotExcuseLaterLoss()
+        {
+            var j = Started();
+            j.OnTimingWindow(4, 1, 1, 0);
+            j.OnTimingWindow(4.5, -2, 0, 0);
+            j.OnTimingWindow(5, -2, 0, 1);
+            Normal(j, 5);
+            Assert.AreEqual(NetworkQualityLevel.Warning, j.Level);
+        }
+
         [Test]
         public void TwoTicksLate_IsWarning_InputLate()
         {
