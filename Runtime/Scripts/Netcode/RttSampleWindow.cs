@@ -35,11 +35,28 @@ namespace GameFramework.Netcode
             into.AddRange(samples);
         }
 
-        /// <summary>최근 <paramref name="windowSeconds"/> 안 표본의 표준편차(초). 표본이 2개 미만이면 0.</summary>
+        /// <summary>최근 <paramref name="windowSeconds"/> 안 표본의 평균(초). 표본이 <paramref name="minSamples"/>개 미만이면 음수(아직 모른다).</summary>
+        public double Mean(double now, double windowSeconds = 3.0, int minSamples = 5)
+        {
+            int n = 0;
+            double sum = 0;
+            foreach (var (time, rtt) in samples)
+            {
+                if (time >= now - windowSeconds)
+                {
+                    n++;
+                    sum += rtt;
+                }
+            }
+            return n > 0 && n >= minSamples ? sum / n : -1;
+        }
+
+        /// <summary>최근 <paramref name="windowSeconds"/> 안 표본의 표준편차(초). 표본이 2개 미만이면 0.
+        /// 표본이 10개 이상이면 가장 큰 값 하나는 뺀다 — 한 번 튄 것은 "흔들림"이 아니다.</summary>
         public double StdDev(double now, double windowSeconds = 3.0)
         {
             int n = 0;
-            double sum = 0, sumSq = 0;
+            double sum = 0, sumSq = 0, largest = 0;
             foreach (var (time, rtt) in samples)
             {
                 if (time < now - windowSeconds)
@@ -49,6 +66,13 @@ namespace GameFramework.Netcode
                 n++;
                 sum += rtt;
                 sumSq += rtt * rtt;
+                largest = Math.Max(largest, rtt);
+            }
+            if (n >= 10)
+            {
+                n--;
+                sum -= largest;
+                sumSq -= largest * largest;
             }
             if (n < 2)
             {

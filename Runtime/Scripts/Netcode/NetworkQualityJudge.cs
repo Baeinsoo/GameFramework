@@ -24,7 +24,6 @@ namespace GameFramework.Netcode
     {
         public readonly int InputWarnMaxD;
         public readonly int InputCriticalMaxD;
-        public readonly int InputCriticalPrune;
         public readonly double IncomingAverageFactor;
         public readonly double IncomingWarnSeconds;
         public readonly double IncomingCriticalSeconds;
@@ -34,14 +33,13 @@ namespace GameFramework.Netcode
         public readonly double QuietSeconds;
         public readonly double GraceSeconds;
 
-        public NetworkQualityThresholds(int inputWarnMaxD, int inputCriticalMaxD, int inputCriticalPrune,
+        public NetworkQualityThresholds(int inputWarnMaxD, int inputCriticalMaxD,
             double incomingAverageFactor, double incomingWarnSeconds, double incomingCriticalSeconds,
             double pingWarnSeconds, double pingCriticalSeconds, double jitterWarnSeconds,
             double quietSeconds, double graceSeconds)
         {
             InputWarnMaxD = inputWarnMaxD;
             InputCriticalMaxD = inputCriticalMaxD;
-            InputCriticalPrune = inputCriticalPrune;
             IncomingAverageFactor = incomingAverageFactor;
             IncomingWarnSeconds = incomingWarnSeconds;
             IncomingCriticalSeconds = incomingCriticalSeconds;
@@ -52,9 +50,10 @@ namespace GameFramework.Netcode
             GraceSeconds = graceSeconds;
         }
 
-        //  입력 1틱 늦음은 정상 Wi-Fi에서도 약 1% 생기고 끌림이 0.43 m 이하라 경고가 아니다(12-19 측정). 그래서 경고는 2틱부터.
+        //  입력 1틱 늦음은 정상 Wi-Fi에서도 약 1% 생기고 끌림이 0.43 m 이하라 경고가 아니다(12-19 측정). 두 번 이어지면 겹쳐 보낸 사본이
+        //  다시 세어져 maxD가 2로 보이므로 경고는 3틱부터.
         public static NetworkQualityThresholds Default => new NetworkQualityThresholds(
-            inputWarnMaxD: 2, inputCriticalMaxD: 5, inputCriticalPrune: 3,
+            inputWarnMaxD: 3, inputCriticalMaxD: 6,
             incomingAverageFactor: 4, incomingWarnSeconds: 0.100, incomingCriticalSeconds: 0.250,
             pingWarnSeconds: 0.150, pingCriticalSeconds: 0.250, jitterWarnSeconds: 0.040,
             quietSeconds: 3, graceSeconds: 3);
@@ -73,6 +72,7 @@ namespace GameFramework.Netcode
         private readonly double[] lastWarnAt = new double[CauseCount];
         private readonly double[] lastCriticalAt = new double[CauseCount];
         private double begunAt = double.NaN;
+        private int lateAwaitingGap;
 
         public NetworkQualityJudge(NetworkQualityThresholds thresholds)
         {
@@ -94,18 +94,29 @@ namespace GameFramework.Netcode
             begunAt = now;
         }
 
-        /// <summary>서버 입력 타이밍 창이 도착할 때 한 번. 같은 창을 여러 번 넣으면 조용함 시계가 밀린다.</summary>
-        public void OnTimingWindow(double now, int maxD, int pruneCount, int seqGapCount)
+        /// <summary>
+        /// 서버 입력 타이밍 창이 도착할 때 한 번. 같은 창을 여러 번 넣으면 조용함 시계가 밀린다.
+        /// <para>서버는 1틱만 늦어도 그 입력을 버리고(<paramref name="pruneCount"/>), 버린 번호를 다음 소비 때 빈 번호
+        /// (<paramref name="seqGapCount"/>)로 또 센다. 그래서 버린 수로는 경고하지 않고, 버린 수로 설명되지 않는 빈 번호만
+        /// 정말 사라진 입력으로 본다. 얼마나 늦었나는 <paramref name="maxD"/>가 말한다.</para>
+        /// </summary>
+        /// <param name="hitchTicks">폰이 멈춰 입력을 못 보낸 틱 수 — 늦은 틱에서 그만큼 뺀다.</param>
+        public void OnTimingWindow(double now, int maxD, int pruneCount, int seqGapCount, int hitchTicks = 0)
         {
+            int lost = Math.Max(0, seqGapCount - lateAwaitingGap - pruneCount);
+            //  앞 창에서 버린 것의 빈 번호는 늦어도 바로 다음 창에 온다 — 그보다 오래 들고 있지 않는다.
+            lateAwaitingGap = Math.Max(0, pruneCount - Math.Max(0, seqGapCount - lateAwaitingGap));
+
             if (Judging(now) == false)
             {
                 return;
             }
-            if (maxD >= t.InputCriticalMaxD || pruneCount >= t.InputCriticalPrune)
+            int late = maxD - hitchTicks;
+            if (late >= t.InputCriticalMaxD)
             {
                 Mark(NetworkQualityCause.InputLate, now, critical: true);
             }
-            else if (maxD >= t.InputWarnMaxD || pruneCount >= 1 || seqGapCount >= 1)
+            else if (late >= t.InputWarnMaxD || lost >= 1)
             {
                 Mark(NetworkQualityCause.InputLate, now, critical: false);
             }
