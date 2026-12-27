@@ -67,12 +67,16 @@ namespace GameFramework.Netcode
     public sealed class NetworkQualityJudge
     {
         private const int CauseCount = 4;
+        //  한 번이라도 이만큼 끊기면 바로 알린다(0.5초 = 25틱).
+        private const int LongOutageTicks = 25;
+        private const double LongOutageSeconds = 0.5;
 
         private readonly NetworkQualityThresholds t;
         private readonly double[] lastWarnAt = new double[CauseCount];
         private readonly double[] lastCriticalAt = new double[CauseCount];
         private double begunAt = double.NaN;
         private int lateAwaitingGap;
+        private readonly NetworkAlertGate alert = new NetworkAlertGate();
 
         public NetworkQualityJudge(NetworkQualityThresholds thresholds)
         {
@@ -87,6 +91,9 @@ namespace GameFramework.Netcode
         public NetworkQualityLevel Level { get; private set; }
 
         public NetworkQualityCause Causes { get; private set; }
+
+        /// <summary>플레이어 화면에 경고를 보일까. <see cref="Level"/>은 개발용이라 짧은 흔들림 하나에도 오르지만 이건 아니다.</summary>
+        public bool AlertVisible => alert.Visible;
 
         /// <summary>첫 스냅샷을 받은 시각. 그 전과 그 뒤 <c>GraceSeconds</c> 동안은 판정하지 않는다(접속 직후 값은 들쭉날쭉).</summary>
         public void Begin(double now)
@@ -115,6 +122,7 @@ namespace GameFramework.Netcode
             if (late >= t.InputCriticalMaxD)
             {
                 Mark(NetworkQualityCause.InputLate, now, critical: true);
+                alert.OnSevere(now, immediate: late >= LongOutageTicks);
             }
             else if (late >= t.InputWarnMaxD || lost >= 1)
             {
@@ -133,6 +141,7 @@ namespace GameFramework.Netcode
                     if (snapRecentMaxSeconds >= t.IncomingCriticalSeconds)
                     {
                         Mark(NetworkQualityCause.IncomingLate, now, critical: true);
+                        alert.OnSevere(now, immediate: snapRecentMaxSeconds >= LongOutageSeconds);
                     }
                     else if (snapRecentMaxSeconds >= t.IncomingWarnSeconds)
                     {
@@ -142,6 +151,7 @@ namespace GameFramework.Netcode
                 if (rttSeconds >= t.PingCriticalSeconds)
                 {
                     Mark(NetworkQualityCause.HighPing, now, critical: true);
+                    alert.OnSevere(now, immediate: true);
                 }
                 else if (rttSeconds >= t.PingWarnSeconds)
                 {
@@ -152,6 +162,8 @@ namespace GameFramework.Netcode
                     Mark(NetworkQualityCause.PingJitter, now, critical: false);
                 }
             }
+
+            alert.Update(now);
 
             var level = NetworkQualityLevel.None;
             var causes = NetworkQualityCause.None;
