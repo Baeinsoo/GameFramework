@@ -7,12 +7,12 @@ namespace GameFramework.Netcode
     /// </summary>
     public sealed class NetworkAlertGate
     {
-        //  끊김 한 번이 여러 신호로 이어져 온다(최근 1초 최대 간격, 0.5초마다 오는 입력 요약) — 시작부터 이만큼은 한 번으로 친다.
-        private const double SameOutageSeconds = 2;
+        //  끊김 한 번이 여러 신호로 이어져 온다(최근 1초 최대 간격, 0.5초마다 오는 입력 요약) — 이만큼 조용해야 다음 끊김으로 센다.
+        private const double OutageGapSeconds = 1;
+        //  끊김 하나의 신호는 2초 안에 끝난다. 그보다 이어지면 계속 나쁜 것이다.
+        private const double ContinuousSeconds = 2;
         private const double RepeatSeconds = 10;
         private const double HoldSeconds = 3;
-        //  5초쯤마다 되풀이해 끊기는 동안 꺼졌다 켜졌다 하지 않게 더 붙잡는다.
-        private const double RepeatHoldSeconds = 6;
 
         private double outageStartedAt = double.NegativeInfinity;
         private double lastSevereAt = double.NegativeInfinity;
@@ -23,19 +23,20 @@ namespace GameFramework.Netcode
         /// <summary>크게 끊긴 신호. <paramref name="immediate"/>면 되풀이를 기다리지 않고 켠다.</summary>
         public void OnSevere(double now, bool immediate)
         {
-            double sinceStart = now - outageStartedAt;
-            if (sinceStart >= SameOutageSeconds)
+            double quiet = now - lastSevereAt;
+            if (quiet >= OutageGapSeconds)
             {
-                repeating |= sinceStart < RepeatSeconds;
+                repeating |= quiet < RepeatSeconds;
                 outageStartedAt = now;
             }
             lastSevereAt = now;
-            Visible |= immediate || repeating;
+            Visible |= immediate || repeating || now - outageStartedAt >= ContinuousSeconds;
         }
 
         public void Update(double now)
         {
-            if (now - lastSevereAt >= (repeating ? RepeatHoldSeconds : HoldSeconds))
+            //  되풀이 중에는 다음 끊김을 기다리는 시간만큼 붙잡는다 — 더 일찍 끄면 끊길 때마다 깜박인다.
+            if (now - lastSevereAt >= (repeating ? RepeatSeconds : HoldSeconds))
             {
                 Visible = false;
                 repeating = false;

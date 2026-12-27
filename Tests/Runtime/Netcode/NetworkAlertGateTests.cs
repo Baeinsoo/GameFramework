@@ -158,19 +158,70 @@ namespace GameFramework.Tests.Netcode
             Assert.IsTrue(j.AlertVisible);
         }
 
-        //  지하철 판(12-26)은 5~6초마다 끊겼다 — 3초 만에 끄면 45초 동안 일곱 번 깜박인다.
-        [Test]
-        public void RepeatedOutages_EveryFiveSeconds_DoNotBlink()
+        //  지하철 판(12-26)은 5~9초마다 끊겼다 — 그 사이 꺼졌다 켜졌다 하면 안 된다. 10초 조용하면 끈다.
+        [TestCase(5)]
+        [TestCase(7)]
+        [TestCase(9)]
+        public void RepeatedOutages_DoNotBlink(double period)
         {
             LateWindow(7);
-            Run(5);
+            Run(period);
             for (int i = 0; i < 4; i++)
             {
                 LateWindow(7);
-                Run(5);
+                Run(period);
                 Assert.IsTrue(j.AlertVisible, $"되풀이 {i}");
             }
-            Run(1);
+            Run(10 - period);
+            Assert.IsFalse(j.AlertVisible);
+        }
+
+        //  긴 끊김 하나는 되풀이가 아니다 — 3초 뒤 꺼진다.
+        [Test]
+        public void OneLongOutage_IsNotRepeating()
+        {
+            Outage(1.5);
+            Assert.IsTrue(j.AlertVisible);
+            Run(3.1);
+            Assert.IsFalse(j.AlertVisible);
+        }
+
+        //  보낸 입력이 늦는 게 아니라 통째로 사라지면 "가장 늦은 입력"은 멀쩡하고 빈 번호만 는다.
+        [Test]
+        public void LostInputs_CountLikeLateOnes()
+        {
+            j.OnTimingWindow(now, 1, 0, 47);
+            Run(0.1);
+            Assert.IsTrue(j.AlertVisible, "약 0.9초치가 사라졌다");
+        }
+
+        [Test]
+        public void ShortInputLoss_AlertsOnlyWhenRepeated()
+        {
+            j.OnTimingWindow(now, 1, 0, 8);
+            Run(5);
+            Assert.IsFalse(j.AlertVisible);
+            j.OnTimingWindow(now, 1, 0, 8);
+            Run(0.1);
+            Assert.IsTrue(j.AlertVisible);
+        }
+
+        [Test]
+        public void FewLostInputs_NeverAlert()
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                j.OnTimingWindow(now, 1, 0, 3);
+                Run(1);
+            }
+            Assert.IsFalse(j.AlertVisible);
+        }
+
+        [Test]
+        public void InputsMissing_BecausePhoneFroze_IsNotNetwork()
+        {
+            j.OnTimingWindow(now, 1, 0, 30, hitchTicks: 30);
+            Run(0.1);
             Assert.IsFalse(j.AlertVisible);
         }
 

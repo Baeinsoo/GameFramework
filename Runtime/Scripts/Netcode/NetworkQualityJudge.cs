@@ -122,11 +122,17 @@ namespace GameFramework.Netcode
             if (late >= t.InputCriticalMaxD)
             {
                 Mark(NetworkQualityCause.InputLate, now, critical: true);
-                alert.OnSevere(now, immediate: late >= LongOutageTicks);
             }
             else if (late >= t.InputWarnMaxD || lost >= 1)
             {
                 Mark(NetworkQualityCause.InputLate, now, critical: false);
+            }
+
+            //  통째로 사라진 입력은 늦게 온 것으로 안 잡힌다 — 사라진 틱 수도 끊긴 길이로 본다.
+            int outageTicks = Math.Max(late, lost - hitchTicks);
+            if (outageTicks >= t.InputCriticalMaxD)
+            {
+                alert.OnSevere(now, immediate: outageTicks >= LongOutageTicks);
             }
         }
 
