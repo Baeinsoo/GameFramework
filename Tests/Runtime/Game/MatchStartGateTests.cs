@@ -163,5 +163,23 @@ namespace GameFramework.Tests.Runner
 
             Assert.AreEqual(MatchPhase.Finished, gate.Phase);
         }
+
+        [Test]
+        public void 여유_시간은_출발을_확정하는_순간에_한_번만_물어본다()
+        {
+            int asked = 0;
+            long lead = 250;
+            var gate = new MatchStartGate(1, WaitCap, () => { asked++; return lead; });
+            gate.Tick(1000);
+            Assert.AreEqual(0, asked, "기다리는 동안은 묻지 않는다");
+
+            lead = 469;
+            gate.MarkReady("a");
+            gate.Tick(1001);
+            gate.Tick(1002);
+
+            Assert.AreEqual(1001 + 469, gate.StartTick);
+            Assert.AreEqual(1, asked);
+        }
     }
 }
