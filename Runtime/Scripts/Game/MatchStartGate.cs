@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace GameFramework.Runner
@@ -17,7 +18,7 @@ namespace GameFramework.Runner
     {
         private readonly HashSet<string> _ready = new HashSet<string>();
         private readonly long _waitCapTicks;
-        private readonly long _leadTicks;
+        private readonly Func<long> _leadTicks;
 
         //  대기 상한을 재기 시작한 틱. 첫 Tick에서 정해진다 — 생성자(DI 조립) 시점부터 재면
         //  맵 로딩 시간이 상한을 갉아먹는다.
@@ -25,6 +26,12 @@ namespace GameFramework.Runner
         private bool _armed;
 
         public MatchStartGate(int expectedPlayers, long waitCapTicks, long leadTicks)
+            : this(expectedPlayers, waitCapTicks, () => leadTicks)
+        {
+        }
+
+        /// <param name="leadTicks">출발을 확정하는 순간 한 번 물어본다 — 여유가 그때의 인원 수에 달린 게임용.</param>
+        public MatchStartGate(int expectedPlayers, long waitCapTicks, Func<long> leadTicks)
         {
             ExpectedPlayers = expectedPlayers;
             _waitCapTicks = waitCapTicks;
@@ -66,7 +73,7 @@ namespace GameFramework.Runner
                 case MatchPhase.WaitingForPlayers:
                     if (_ready.Count >= ExpectedPlayers || tick - _armTick >= _waitCapTicks)
                     {
-                        StartTick = tick + _leadTicks;
+                        StartTick = tick + _leadTicks();
                         Phase = MatchPhase.Countdown;
                     }
                     break;
